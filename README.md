@@ -1,8 +1,12 @@
 # Store Dashboard — Merchant Analytics Engine
 
-A typed, tested analytics engine for a merchant-facing store order dashboard, built inside a Next.js (App Router) project. It turns a store's order export (CSV) into sales, order, product, customer, and returns metrics for any date range.
+A merchant-facing store analytics dashboard built with Next.js (App Router). It turns a store's order export (CSV) into sales, order, product, customer, and returns metrics for any date range, and serves them three ways:
 
-This stage covers the analytics backend only. The engine is plain TypeScript with no UI dependencies. A dashboard, API routes, or a natural-language assistant can import it directly. The Next.js app itself is still the default `create-next-app` starter page; no dashboard UI has been built yet.
+- **Dashboard** at `/`: KPI tiles, a revenue chart, and breakdowns by product, category, customer, return reason, and fulfillment status, with date-range presets and a custom range.
+- **JSON API** at `/api/analytics`: the same report as JSON, for other apps or a natural-language assistant.
+- **Analytics engine** in `src/lib/analytics`: plain TypeScript with no UI dependencies, used by both of the above.
+
+The dashboard and the API share one report builder (`src/lib/dashboard/report.ts`), so they always show the same numbers.
 
 ## Objectives
 
@@ -22,6 +26,8 @@ This stage covers the analytics backend only. The engine is plain TypeScript wit
 | **Returns & fulfillment** | Returned orders, refunds, period and cohort return rates, returns by reason, fulfillment status distribution |
 | **Dates** | Range validation, cutoff at "today", store-timezone handling, month-to-date / previous-week / trailing-N-days helpers |
 | **Data loading** | Dependency-free CSV parser with per-row validation, duplicate detection, and consistency checks |
+| **Dashboard** | Period presets (month to date, last week, last 7/30 days, all time) and a custom range; six KPI tiles; revenue by day (by month for ranges over 62 days) with hover/keyboard tooltips and a table view; best sellers; revenue by category; new vs returning customers; returns by reason; fulfillment status; top variants; light and dark mode; works on phones |
+| **API** | `GET /api/analytics` with presets, custom ranges, timezone, pinned "today", and per-section responses; structured 400 errors |
 
 ## Technology stack
 
@@ -45,16 +51,35 @@ The analytics layer has **no runtime dependencies** beyond the TypeScript standa
 ├── package.json
 ├── tsconfig.json
 ├── vitest.config.ts               # Vitest config with the @/ path alias
-├── next.config.ts
+├── next.config.ts                 # Cache Components on; CSV included in route file tracing
 ├── eslint.config.mjs
 ├── scripts/
 │   └── reference_metrics.py       # Independent Python recomputation of expected values
 ├── public/                        # create-next-app static assets
 └── src/
-    ├── app/                       # create-next-app starter page (unchanged)
+    ├── app/
+    │   ├── layout.tsx
+    │   ├── globals.css
+    │   ├── page.tsx               # Dashboard page (static shell + streamed report)
+    │   └── api/
+    │       └── analytics/
+    │           └── route.ts       # GET /api/analytics
+    ├── components/
+    │   └── dashboard/
+    │       ├── Dashboard.tsx      # Server component: resolves range, builds report, lays out cards
+    │       ├── FilterBar.tsx      # Preset links + custom date form (plain GET, no JS needed)
+    │       ├── ColumnChart.tsx    # Client component: revenue columns with tooltips
+    │       ├── BarList.tsx        # Ranked horizontal bars with values at the tips
+    │       ├── SegmentedBar.tsx   # Part-of-whole bar with legend
+    │       ├── StatTile.tsx
+    │       └── dashboard.module.css
     ├── data/
     │   └── store-orders.csv       # Store Order History, May to October 2025
     ├── lib/
+    │   ├── dashboard/
+    │   │   ├── report.ts          # Range presets, "today" resolution, buildDashboardReport
+    │   │   ├── dataset.ts         # Server-only CSV loader (parsed once per process)
+    │   │   └── format.ts          # Money, date, percent formatting
     │   └── analytics/
     │       ├── index.ts           # Public API (isomorphic, no Node imports)
     │       ├── node.ts            # Server-only CSV file loader
@@ -80,6 +105,10 @@ The analytics layer has **no runtime dependencies** beyond the TypeScript standa
             ├── customers.test.ts
             ├── returns.test.ts
             └── dataset-validation.test.ts   # Runs every metric on the real CSV
+        └── dashboard/
+            ├── report.test.ts               # Presets, "today" rules, report builder
+            ├── api-route.test.ts            # Route handler responses and 400s
+            └── format.test.ts
 ```
 
 ## Prerequisites
@@ -98,20 +127,82 @@ npm install
 
 ## Environment variables
 
-None. The engine reads the bundled CSV at `src/data/store-orders.csv` and needs no keys, database, or external services.
+None are required. The app reads the bundled CSV at `src/data/store-orders.csv` and needs no keys, database, or external services. Three optional variables change the defaults:
+
+| Variable | Default | Effect |
+|---|---|---|
+| `ANALYTICS_AS_OF` | unset | Pins "today" (`YYYY-MM-DD`) for the dashboard and API. A `?asOf=` query value overrides it. |
+| `ANALYTICS_TIME_ZONE` | `UTC` | Store timezone used to work out "today", e.g. `Asia/Kolkata`. A `?tz=` query value overrides it. |
+| `NEXT_PUBLIC_STORE_CURRENCY` | `USD` | ISO currency code used to display money. The CSV carries no currency, so set this if the store doesn't sell in USD. |
+
+Put them in `.env.local` (git-ignored) if needed.
 
 ## Running locally
 
 ```bash
-npm run dev        # Next.js dev server at http://localhost:3000 (starter page only for now)
+npm run dev        # Dev server: dashboard at http://localhost:3000, API at /api/analytics
 npm test           # Run the full test suite once
 npm run test:watch # Re-run tests on file changes
 npm run typecheck  # tsc --noEmit
 npm run lint       # ESLint
 npm run build      # Production build
+npm start          # Serve the production build
 ```
 
-## Usage
+## Dashboard
+
+Open `/`. The page loads as a static shell and streams in the report.
+
+- **Period.** Choose a preset or enter a custom From/To and press Apply. The state lives in the URL (`/?preset=last-week`, `/?start=2025-09-01&end=2025-09-30`), so any view can be bookmarked or shared. The filters are plain links and a GET form, so they work without JavaScript.
+- **What "today" means.** The bundled export ends on 27 Oct 2025. When the real date is later than the newest record, the dashboard treats the newest record's date as today, so "month to date" shows October rather than an empty month. The header always states which date is being used and how recent the data is. To pin a different date, use `ANALYTICS_AS_OF` or `?asOf=YYYY-MM-DD`. "Today" is never later than the real date.
+- **Tiles.** Revenue (with discounts), orders (with items), average order value, items per order, customers (new · returning), refunds (with returned orders).
+- **Revenue chart.** One column per day, including zero-sale days, so gaps are visible. Ranges over 62 days switch to one column per month. Hovering or focusing a column shows its value, date, and order count. "View as table" lists the same numbers. The note under the title gives the best and slowest days (and months in the monthly view).
+- **Cards.** Best-selling products (by units, with tied ranks), revenue by category, customers (new vs returning, repeat purchase rate, revenue from returning customers), returns (by return date: returned orders, refunds, both return rates, reasons), fulfillment status by order, and top variants.
+- **Errors.** An invalid period, such as a start after the end or an impossible date, shows a message above an empty page instead of crashing, and the filters stay usable.
+- **Design.** Colours come from a validated, colour-blind-safe palette with separate light and dark steps. Every chart labels its values directly or has a legend, and status colours are always paired with an icon and a label.
+
+## JSON API
+
+`GET /api/analytics`
+
+| Parameter | Values | Default |
+|---|---|---|
+| `preset` | `mtd`, `last-week`, `last7`, `last30`, `all` | `mtd` |
+| `start`, `end` | `YYYY-MM-DD`, both required together; overrides `preset` | — |
+| `asOf` | `YYYY-MM-DD`; "today" for the report, never later than the real date | `ANALYTICS_AS_OF`, else the latest data date if the clock is past it, else today |
+| `tz` | IANA timezone | `ANALYTICS_TIME_ZONE`, else `UTC` |
+| `section` | `sales`, `orders`, `products`, `customers`, `returns` | all sections |
+
+**200 response**
+
+```jsonc
+{
+  "range": {
+    "preset": "mtd", "startDate": "2025-10-01", "endDate": "2025-10-27",
+    "asOf": "2025-10-27", "asOfSource": "dataset", "timeZone": "UTC", "dataThrough": "2025-10-27"
+  },
+  "dataQuality": { "lineItems": 28, "parseIssues": 0 },
+  "sales":     { /* SalesPerformanceResult */ },
+  "orders":    { /* OrderPerformanceResult */ },
+  "products":  { "bestSellers": {}, "revenueByCategory": {}, "topVariants": {} },
+  "customers": { /* CustomerInsightsResult + order counts by flag */ },
+  "returns":   { /* ReturnsSummaryResult (period = return_date, orderPeriod = order_date) */ }
+}
+```
+
+With `section`, only `range`, `dataQuality`, and that section are returned. `asOfSource` is `query`, `env`, `dataset`, or `clock`. Responses are sent with `Cache-Control: no-store`.
+
+**400 response** for invalid input: `{ "error": { "code": "INVALID_DATE_RANGE", "message": "…" } }`, with codes `MISSING_DATE`, `INVALID_DATE`, `INVALID_DATE_RANGE`, `INVALID_TIME_ZONE`, and `INVALID_ARGUMENT` (unknown preset or section).
+
+Examples:
+
+```bash
+curl "http://localhost:3000/api/analytics?preset=last-week&section=returns"
+curl "http://localhost:3000/api/analytics?start=2025-09-01&end=2025-09-30&section=sales"
+curl "http://localhost:3000/api/analytics?preset=mtd&asOf=2025-10-15&tz=Asia/Kolkata"
+```
+
+## Using the engine directly
 
 ```ts
 import {
@@ -299,7 +390,8 @@ Invalid input throws `AnalyticsError` with a `code`: `MISSING_DATE`, `INVALID_DA
 - The CSV is read in full into memory, which suits exports of this size. Very large exports would need streaming or a database.
 - Customer classification depends on the store's `is_repeat_customer` flag for history before the export.
 - Return metrics cannot place a returned line without a `return_date` in any period. These lines are counted, not dated.
-- No dashboard UI, API routes, authentication, or persistence are included at this stage.
+- No authentication, persistence, or uploads: the dashboard and API serve the one bundled CSV to anyone who can reach the app.
+- The dashboard has no comparison with the previous period yet.
 
 ## Dataset
 
@@ -330,12 +422,13 @@ npx vitest run -t "return_date"                       # tests whose name matches
 python3 scripts/reference_metrics.py                  # re-derive the expected dataset values
 ```
 
-There are 94 tests in 8 files:
+There are 127 tests in 11 files:
 
 - **Unit tests** (`sales`, `orders`, `products`, `customers`, `returns`) use small hand-built fixtures designed to break naive implementations. These include multi-line orders, an order with two returned lines, an order placed in September and returned in October, returns after the cutoff, partial refunds, missing flags, reasons and refunds, `returned=false` rows with a return date, renamed products, tied rankings, and floating-point traps like `0.1 + 0.2` and AOV 135.875.
 - **Date handling** (`date-utils.test.ts`) covers inclusive start and end, out-of-range records, invalid ranges, malformed and impossible dates, missing dates, future-date exclusion, timezone conversion, empty datasets, and the range helpers.
 - **CSV parsing** (`csv.test.ts`) covers quoting, BOM and CRLF, missing columns, duplicates, malformed values, and order-level inconsistencies.
 - **Dataset validation** (`dataset-validation.test.ts`) runs every metric on the real CSV for four windows: the full export, October to date, last week, and September.
+- **Dashboard and API** (`src/tests/dashboard`) cover every preset, the rules for choosing "today" (query, env, dataset, clock, timezone, never in the future), custom ranges, JSON round-tripping, every 400 error from the route handler, and the formatters. That includes the axis-label formatter, which must give the same output in Node and the browser.
 
 ### How the dataset values were validated
 

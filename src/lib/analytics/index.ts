@@ -13,6 +13,7 @@ export {
   DEFAULT_TIME_ZONE,
   isCalendarDate,
   toCalendarDate,
+  requireCalendarDate,
   resolveDateRange,
   resolveCutoffDate,
   filterByDateField,

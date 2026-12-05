@@ -13,7 +13,7 @@
  */
 import { filterByDateField, isWithinRange } from "./date-utils";
 import { centsToAmount, safeRatio } from "./money";
-import { compareStrings, groupBy, groupByOrder, sumQuantities } from "./shared";
+import { compareStrings, firstNonNull, groupBy, groupByOrder, sumQuantities } from "./shared";
 import {
   UNKNOWN_LABEL,
   type AnalyticsOptions,
@@ -78,6 +78,32 @@ export interface ReturnsByReasonResult extends MetricResult {
   totalReturnedLineItems: number;
   /** Sorted by line count desc, then reason. */
   reasons: ReturnReasonStats[];
+}
+
+export interface ReturnedProductStats {
+  /** `product_id`, or `UNKNOWN_LABEL` when missing. */
+  productId: string;
+  /** First non-empty `product_title` seen for this id, or `UNKNOWN_LABEL`. */
+  productTitle: string;
+  productCategory: string;
+  returnedLineItems: number;
+  /** Distinct orders with a line of this product returned in the period. */
+  returnedOrders: number;
+  returnedUnits: number;
+  refundTotal: number;
+  /** Share of all returned units in the period (0–1, 4 dp). */
+  shareOfReturnedUnits: number | null;
+}
+
+export interface ReturnsByProductOptions extends AnalyticsOptions {
+  /** Return only the first N products (after sorting). */
+  limit?: number;
+}
+
+export interface ReturnsByProductResult extends MetricResult {
+  totalReturnedUnits: number;
+  /** Sorted by returned units desc, then returned orders desc, then productId. */
+  products: ReturnedProductStats[];
 }
 
 export interface StatusCount {
@@ -232,6 +258,37 @@ export function getReturnsByReason(
 ): ReturnsByReasonResult {
   const { records, period } = filterReturns(data, startDate, endDate, options);
   return { period, totalReturnedLineItems: records.length, reasons: reasonStats(records) };
+}
+
+/** Returns grouped by product, most returned first (by `return_date`). */
+export function getReturnsByProduct(
+  data: StoreDataset,
+  startDate: DateInput,
+  endDate: DateInput,
+  options?: ReturnsByProductOptions,
+): ReturnsByProductResult {
+  const { records, period } = filterReturns(data, startDate, endDate, options);
+  const totalReturnedUnits = sumQuantities(records).units;
+  const products = [...groupBy(records, (r) => r.productId ?? UNKNOWN_LABEL)]
+    .map(([productId, lines]) => {
+      const units = sumQuantities(lines).units;
+      return {
+        productId,
+        productTitle: firstNonNull(lines, (l) => l.productTitle) ?? UNKNOWN_LABEL,
+        productCategory: firstNonNull(lines, (l) => l.productCategory) ?? UNKNOWN_LABEL,
+        returnedLineItems: lines.length,
+        returnedOrders: groupByOrder(lines).size,
+        returnedUnits: units,
+        refundTotal: centsToAmount(refundStats(lines).cents),
+        shareOfReturnedUnits: safeRatio(units, totalReturnedUnits),
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.returnedUnits - a.returnedUnits || b.returnedOrders - a.returnedOrders || compareStrings(a.productId, b.productId),
+    );
+  const limit = options?.limit;
+  return { period, totalReturnedUnits, products: limit !== undefined && limit >= 0 ? products.slice(0, limit) : products };
 }
 
 /** Fulfillment status distribution for orders placed in the period (by `order_date`). */

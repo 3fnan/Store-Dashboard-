@@ -130,15 +130,22 @@ npm install
 
 ## Environment variables
 
-None are required. The app reads the bundled CSV at `src/data/store-orders.csv` and needs no keys, database, or external services. Three optional variables change the defaults:
+The dashboard and `/api/analytics` need none: they read the bundled CSV at `src/data/store-orders.csv` with no keys, database, or external services. The chat assistant (`/api/chat`) needs the first two variables below. The rest are optional and change defaults.
 
 | Variable | Default | Effect |
 |---|---|---|
+| `OPENROUTER_API_KEY` | none (required for chat) | Your OpenRouter API key, from the Keys page of your OpenRouter account. |
+| `OPENROUTER_MODEL` | none (required for chat) | The OpenRouter model id to use. Pick one that supports tool calling (filter by "tools" on the models page); free ones end in `:free`. |
 | `ANALYTICS_AS_OF` | unset | Pins "today" (`YYYY-MM-DD`) for the dashboard and API. A `?asOf=` query value overrides it. |
 | `ANALYTICS_TIME_ZONE` | `UTC` | Store timezone used to work out "today", e.g. `Asia/Kolkata`. A `?tz=` query value overrides it. |
 | `NEXT_PUBLIC_STORE_CURRENCY` | `USD` | ISO currency code used to display money. The CSV carries no currency, so set this if the store doesn't sell in USD. |
 
-Put them in `.env.local` (git-ignored) if needed.
+Put them in a `.env.local` file in the project root, next to `package.json`, one `NAME=value` per line with no quotes. The file is git-ignored, so keys are never committed. Restart `npm run dev` after changing it.
+
+```
+OPENROUTER_API_KEY=<your key>
+OPENROUTER_MODEL=<model id>
+```
 
 ## Running locally
 
@@ -204,6 +211,32 @@ curl "http://localhost:3000/api/analytics?preset=last-week&section=returns"
 curl "http://localhost:3000/api/analytics?start=2025-09-01&end=2025-09-30&section=sales"
 curl "http://localhost:3000/api/analytics?preset=mtd&asOf=2025-10-15&tz=Asia/Kolkata"
 ```
+
+## Chat assistant
+
+`POST /api/chat` streams answers to questions about the store, using the Vercel AI SDK with a model served through OpenRouter. The model never sees the CSV: it can only call these tools, each of which takes a start date and an end date (`YYYY-MM-DD`) and runs the matching analytics function.
+
+| Tool | Answers questions like |
+|---|---|
+| `getTotalReturnedOrders` | how many orders and items came back as returns |
+| `getReturnsByProduct` | which products came back most |
+| `getTotalRevenue` | how much the store sold |
+| `getNewVsReturningCustomers` | what percentage of customers were returning |
+| `getRepeatPurchaseRate` | how many customers ordered more than once |
+
+The tools live in `src/lib/chat/tools.ts` and the route in `src/app/api/chat/route.ts`. The tool descriptions are what the model reads to choose a tool, so edit them there.
+
+**How to run it:** set the two OpenRouter variables above, run `npm run dev`, then send a request:
+
+```bash
+curl -N -X POST http://localhost:3000/api/chat \
+  -H "content-type: application/json" \
+  -d '{"messages":[{"id":"1","role":"user","parts":[{"type":"text","text":"Which products came back as returns in October 2025?"}]}]}'
+```
+
+**Example question:** "Which products came back as returns in October 2025?" The model works out the dates, calls `getReturnsByProduct`, and answers from the result. The response is a stream of events, which a chat UI built on the AI SDK's `useChat` hook can render. A page that does this is not built yet.
+
+A missing key or model returns a 500 with `MISSING_CONFIG`; a bad body returns a 400.
 
 ## Using the engine directly
 

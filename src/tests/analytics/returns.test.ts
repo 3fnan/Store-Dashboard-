@@ -4,6 +4,7 @@ import {
   UNKNOWN_LABEL,
   getFulfillmentStatusDistribution,
   getReturnRate,
+  getReturnsByProduct,
   getReturnsByReason,
   getReturnsSummary,
   getTotalRefunds,
@@ -99,6 +100,42 @@ describe("getReturnsByReason", () => {
       ["Too large", 1, 1, 30],
       [UNKNOWN_LABEL, 1, 1, 0],
     ]);
+  });
+});
+
+describe("getReturnsByProduct", () => {
+  const items = [
+    line({ orderId: "#A", productId: "P-JKT", productTitle: "Puffer Jacket", productCategory: "Outerwear", returned: true, returnDate: "2025-10-20", quantity: 2, refund: 80 }),
+    line({ orderId: "#B", productId: "P-JKT", productTitle: "Puffer Jacket", productCategory: "Outerwear", returned: true, returnDate: "2025-10-22", quantity: 1, refund: 40 }),
+    line({ orderId: "#C", productId: "P-TEE", productTitle: "Basic Tee", productCategory: "Tops", returned: true, returnDate: "2025-10-21", quantity: 1, refund: 15 }),
+    // Not returned, returned outside the period, and returned with no product id.
+    line({ orderId: "#D", productId: "P-JKT", returned: false }),
+    line({ orderId: "#E", productId: "P-TEE", returned: true, returnDate: "2025-09-01", quantity: 5, refund: 75 }),
+    line({ orderId: "#F", productId: null, productTitle: null, productCategory: null, returned: true, returnDate: "2025-10-23", quantity: 1, refund: 10 }),
+  ];
+  const week = ["2025-10-20", "2025-10-26"] as const;
+
+  it("ranks products by returned units and filters on return_date", () => {
+    const r = getReturnsByProduct(items, ...week, AS_OF);
+    expect(r.totalReturnedUnits).toBe(5);
+    expect(r.products.map((p) => [p.productTitle, p.returnedUnits, p.returnedOrders, p.refundTotal])).toEqual([
+      ["Puffer Jacket", 3, 2, 120],
+      ["Basic Tee", 1, 1, 15],
+      [UNKNOWN_LABEL, 1, 1, 10],
+    ]);
+    expect(r.products[0].shareOfReturnedUnits).toBe(0.6);
+    expect(r.period.dateField).toBe("return_date");
+  });
+
+  it("applies limit after sorting", () => {
+    const r = getReturnsByProduct(items, ...week, { ...AS_OF, limit: 1 });
+    expect(r.products.map((p) => p.productId)).toEqual(["P-JKT"]);
+  });
+
+  it("returns an empty list when nothing was returned in the period", () => {
+    const r = getReturnsByProduct(items, "2025-08-01", "2025-08-31", AS_OF);
+    expect(r.products).toEqual([]);
+    expect(r.totalReturnedUnits).toBe(0);
   });
 });
 

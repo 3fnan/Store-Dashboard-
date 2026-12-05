@@ -106,6 +106,31 @@ export interface ReturnsByProductResult extends MetricResult {
   products: ReturnedProductStats[];
 }
 
+export interface ReturnedLine {
+  /** `product_title`, or `UNKNOWN_LABEL` when missing. */
+  productTitle: string;
+  /** The day the return happened (always set: lines without one cannot be placed in a period). */
+  returnDate: string;
+  /** `return_reason`, or `UNKNOWN_LABEL` when missing. */
+  returnReason: string;
+  /** Units on the returned line; null when the source quantity is missing. */
+  quantity: number | null;
+  /** `product_category`, or `UNKNOWN_LABEL` when missing. */
+  productCategory: string;
+}
+
+export interface ReturnedLinesOptions extends AnalyticsOptions {
+  /** Return only the first N lines (after sorting). `totalReturnedLines` still counts all of them. */
+  limit?: number;
+}
+
+export interface ReturnedLinesResult extends MetricResult {
+  /** All returned lines in the period, before `limit`. */
+  totalReturnedLines: number;
+  /** Newest return first, then product title. */
+  lines: ReturnedLine[];
+}
+
 export interface StatusCount {
   /** Fulfillment status, `UNKNOWN_LABEL` when missing, or `"mixed"` (orders whose lines differ). */
   status: string;
@@ -289,6 +314,28 @@ export function getReturnsByProduct(
     );
   const limit = options?.limit;
   return { period, totalReturnedUnits, products: limit !== undefined && limit >= 0 ? products.slice(0, limit) : products };
+}
+
+/** Each returned line item in the period, newest return first (by `return_date`). */
+export function getReturnedLines(
+  data: StoreDataset,
+  startDate: DateInput,
+  endDate: DateInput,
+  options?: ReturnedLinesOptions,
+): ReturnedLinesResult {
+  const { records, period } = filterReturns(data, startDate, endDate, options);
+  const lines = records
+    .map((r) => ({
+      productTitle: r.productTitle ?? UNKNOWN_LABEL,
+      // filterReturns only keeps lines with a usable return date.
+      returnDate: r.returnDate as string,
+      returnReason: r.returnReason ?? UNKNOWN_LABEL,
+      quantity: r.quantity,
+      productCategory: r.productCategory ?? UNKNOWN_LABEL,
+    }))
+    .sort((a, b) => compareStrings(b.returnDate, a.returnDate) || compareStrings(a.productTitle, b.productTitle));
+  const limit = options?.limit;
+  return { period, totalReturnedLines: lines.length, lines: limit !== undefined && limit >= 0 ? lines.slice(0, limit) : lines };
 }
 
 /** Fulfillment status distribution for orders placed in the period (by `order_date`). */

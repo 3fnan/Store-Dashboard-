@@ -1,0 +1,314 @@
+/* Same tokens as the dashboard so both pages share one palette (light + dark). */
+.root {
+  --surface: #ffffff;
+  --ink: #191919;
+  --ink-2: #666666;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --border: rgba(11, 11, 11, 0.1);
+  --hover: rgba(11, 11, 11, 0.05);
+  --series-1: #257de0;
+  --danger-ink: #b42318;
+  --danger-bg: #fdecea;
+
+  max-width: 860px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 28px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .root {
+    --surface: #191919;
+    --ink: #efefef;
+    --ink-2: #9c9c9c;
+    --grid: #303030;
+    --axis: #474747;
+    --border: rgba(255, 255, 255, 0.1);
+    --hover: rgba(255, 255, 255, 0.06);
+    --series-1: #338ced;
+    --danger-ink: #ff9b8f;
+    --danger-bg: #3a1714;
+  }
+}
+
+.pageHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pageHeader h1 {
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.back {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 14px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.back:hover {
+  background: var(--hover);
+}
+.back:focus-visible {
+  outline: 2px solid var(--series-1);
+  outline-offset: 2px;
+}
+.dataNote {
+  margin-top: -8px;
+  font-size: 13px;
+}
+.muted {
+  color: var(--ink-2);
+}
+
+/* ---------- conversation ---------- */
+.chat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+.thread {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 8px;
+}
+.intro {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--ink-2);
+}
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.example {
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 7px 14px;
+  cursor: pointer;
+  text-align: left;
+}
+.example:hover {
+  background: var(--hover);
+}
+.userRow {
+  display: flex;
+  justify-content: flex-end;
+}
+.userBubble {
+  max-width: 80%;
+  background: var(--hover);
+  border-radius: 14px 14px 4px 14px;
+  padding: 9px 14px;
+}
+.assistantRow {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.errorNote {
+  color: var(--danger-ink);
+  background: var(--danger-bg);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 13.5px;
+}
+
+/* ---------- composer ---------- */
+.composer {
+  position: sticky;
+  bottom: 16px;
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.composer input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  outline: 0;
+  padding: 6px 8px;
+}
+.composer:focus-within {
+  outline: 2px solid var(--series-1);
+  outline-offset: 1px;
+}
+.composer button {
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: var(--series-1);
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 16px;
+  cursor: pointer;
+}
+.composer button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ---------- result cards ---------- */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.card h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.card header p {
+  font-size: 12.5px;
+  margin-top: 2px;
+}
+
+/* line chart */
+.figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lineSvg {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.gridLine {
+  stroke: var(--grid);
+  stroke-width: 1;
+}
+.axisText {
+  fill: var(--ink-2);
+  font-size: 11px;
+}
+.linePath {
+  fill: none;
+  stroke: var(--series-1);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.lineDot {
+  fill: var(--series-1);
+  stroke: var(--surface);
+  stroke-width: 1.5;
+  cursor: pointer;
+}
+.lineDot:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.readout {
+  font-size: 13px;
+  min-height: 1.4em;
+}
+
+/* bar chart */
+.bars {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.barRow {
+  display: grid;
+  grid-template-columns: minmax(120px, 200px) 1fr auto;
+  align-items: center;
+  gap: 12px;
+}
+.barLabel {
+  display: flex;
+  flex-direction: column;
+  font-size: 13.5px;
+  min-width: 0;
+}
+.barLabel .muted {
+  font-size: 12px;
+}
+.barTrack {
+  height: 14px;
+  border-radius: 4px;
+  background: var(--hover);
+}
+.barFill {
+  display: block;
+  height: 100%;
+  min-width: 3px;
+  border-radius: 4px;
+  background: var(--series-1);
+}
+.barValue {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .barRow {
+    grid-template-columns: 1fr auto;
+  }
+  .barTrack {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+}
+
+/* table */
+.tableWrap {
+  overflow-x: auto;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.table th,
+.table td {
+  text-align: left;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--grid);
+  white-space: nowrap;
+}
+.table th {
+  color: var(--ink-2);
+  font-weight: 600;
+  font-size: 12px;
+}
+.table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

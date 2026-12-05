@@ -13,12 +13,20 @@ import { metricTools } from "@/lib/chat/tools";
 import { getStoreDataset } from "@/lib/dashboard/dataset";
 
 function systemPrompt(): string {
-  const today = new Date().toISOString().slice(0, 10);
-  const bounds = getDatasetDateBounds(getStoreDataset().records);
+  const realToday = new Date().toISOString().slice(0, 10);
+  const records = getStoreDataset().records;
+  const bounds = getDatasetDateBounds(records);
+  // Like the dashboard: when the export ended before the real date, treat its last day as "today".
+  const today = bounds && realToday > bounds.endDate ? bounds.endDate : realToday;
+  const categories = [...new Set(records.map((r) => r.productCategory).filter(Boolean))].sort();
   return [
     "You answer a store owner's questions about their sales, returns and customers.",
     "Always use the tools for numbers; never guess them.",
-    `Today is ${today}. Turn phrases like "last week" or "this month" into exact YYYY-MM-DD dates before calling a tool.`,
+    "The chat page draws each tool result itself: sales by day as a line chart, returns by product as a bar chart, and returned items as a table. Call the tool that matches the question, at most once per tool, then add one or two plain sentences saying what the result shows. Never write tables, lists or markdown, and do not repeat the rows or every number: the page already shows them.",
+    categories.length > 0
+      ? `Product categories are: ${categories.join(", ")}. For coats, parkas or jackets use the search word "Outerwear" or "jacket".`
+      : "",
+    `Treat ${today} as today. Turn phrases like "last week" (the previous full Monday to Sunday) or "this month" into exact YYYY-MM-DD dates before calling a tool.`,
     bounds ? `The store data covers ${bounds.startDate} to ${bounds.endDate}.` : "",
     "If a tool returns an error, read it and try again with corrected dates.",
   ]

@@ -216,17 +216,23 @@ curl "http://localhost:3000/api/analytics?preset=mtd&asOf=2025-10-15&tz=Asia/Kol
 
 `POST /api/chat` streams answers to questions about the store, using the Vercel AI SDK with a model served through OpenRouter. The model never sees the CSV: it can only call these tools, each of which takes a start date and an end date (`YYYY-MM-DD`) and runs the matching analytics function.
 
-| Tool | Answers questions like |
-|---|---|
-| `getTotalReturnedOrders` | how many orders and items came back as returns |
-| `getReturnsByProduct` | which products came back most |
-| `getTotalRevenue` | how much the store sold |
-| `getNewVsReturningCustomers` | what percentage of customers were returning |
-| `getRepeatPurchaseRate` | how many customers ordered more than once |
+| Tool | Answers questions like | Shown on `/chat` as |
+|---|---|---|
+| `getSalesByDay` | daily sales, the sales trend | line chart |
+| `getReturnsByProduct` | which products came back most | bar chart |
+| `getReturnedLines` | every item that was returned, and why | table (`product_title`, `return_date`, `return_reason`, `quantity`, `product_category`) |
+| `getTotalReturnedOrders` | how many orders and items came back as returns | text |
+| `getTotalRevenue` | how much the store sold | text |
+| `getNewVsReturningCustomers` | what percentage of customers were returning | text |
+| `getRepeatPurchaseRate` | how many customers ordered more than once | text |
+
+The two returns tools take an optional `search` that matches product names and categories; jacket, coat, parka, puffer and winter also match the whole Outerwear category, so "winter jackets" finds parkas too. For relative dates like "last week", the model treats the last day of the data (27 Oct 2025) as today, the same way the dashboard does.
 
 The tools live in `src/lib/chat/tools.ts` and the route in `src/app/api/chat/route.ts`. The tool descriptions are what the model reads to choose a tool, so edit them there.
 
-**How to run it:** set the two OpenRouter variables above, run `npm run dev`, then send a request:
+**Chat page:** set the two OpenRouter variables above, run `npm run dev`, and open http://localhost:3000/chat (also linked from the dashboard header as "Ask a question"). Type a question or click an example; the answer appears as a chart or table with a sentence from the model. Free models can take a minute or two to reply.
+
+**Calling the route directly:**
 
 ```bash
 curl -N -X POST http://localhost:3000/api/chat \
@@ -234,7 +240,7 @@ curl -N -X POST http://localhost:3000/api/chat \
   -d '{"messages":[{"id":"1","role":"user","parts":[{"type":"text","text":"Which products came back as returns in October 2025?"}]}]}'
 ```
 
-**Example question:** "Which products came back as returns in October 2025?" The model works out the dates, calls `getReturnsByProduct`, and answers from the result. The response is a stream of events, which a chat UI built on the AI SDK's `useChat` hook can render. A page that does this is not built yet.
+**Example question:** "Which products came back as returns in October 2025?" The model works out the dates, calls `getReturnsByProduct`, and answers from the result. The response is a stream of events, which the `/chat` page renders with the AI SDK's `useChat` hook (`src/components/chat/`).
 
 A missing key or model returns a 500 with `MISSING_CONFIG`; a bad body returns a 400.
 

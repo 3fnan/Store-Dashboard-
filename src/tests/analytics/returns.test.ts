@@ -4,6 +4,7 @@ import {
   UNKNOWN_LABEL,
   getFulfillmentStatusDistribution,
   getReturnRate,
+  getReturnedLines,
   getReturnsByProduct,
   getReturnsByReason,
   getReturnsSummary,
@@ -136,6 +137,35 @@ describe("getReturnsByProduct", () => {
     const r = getReturnsByProduct(items, "2025-08-01", "2025-08-31", AS_OF);
     expect(r.products).toEqual([]);
     expect(r.totalReturnedUnits).toBe(0);
+  });
+});
+
+describe("getReturnedLines", () => {
+  const items = [
+    line({ productTitle: "Alpine Down Parka", productCategory: "Outerwear", returned: true, returnDate: "2025-10-20", returnReason: "Too small", quantity: 2 }),
+    line({ productTitle: "Organic Cotton Tee", productCategory: "Tops", returned: true, returnDate: "2025-10-22", returnReason: null, quantity: 1 }),
+    line({ productTitle: "Wool Beanie", productCategory: "Accessories", returned: true, returnDate: "2025-10-22", returnReason: "Defective", quantity: null }),
+    // Outside the period, not returned, and no return date: none of these appear.
+    line({ returned: true, returnDate: "2025-09-01" }),
+    line({ returned: false }),
+    line({ returned: true, returnDate: null }),
+  ];
+
+  it("lists returned lines newest first with the five table fields", () => {
+    const r = getReturnedLines(items, "2025-10-01", "2025-10-31", AS_OF);
+    expect(r.totalReturnedLines).toBe(3);
+    expect(r.lines).toEqual([
+      { productTitle: "Organic Cotton Tee", returnDate: "2025-10-22", returnReason: UNKNOWN_LABEL, quantity: 1, productCategory: "Tops" },
+      { productTitle: "Wool Beanie", returnDate: "2025-10-22", returnReason: "Defective", quantity: null, productCategory: "Accessories" },
+      { productTitle: "Alpine Down Parka", returnDate: "2025-10-20", returnReason: "Too small", quantity: 2, productCategory: "Outerwear" },
+    ]);
+    expect(r.period.dateField).toBe("return_date");
+  });
+
+  it("applies limit after sorting but still reports the full count", () => {
+    const r = getReturnedLines(items, "2025-10-01", "2025-10-31", { ...AS_OF, limit: 1 });
+    expect(r.lines).toHaveLength(1);
+    expect(r.totalReturnedLines).toBe(3);
   });
 });
 

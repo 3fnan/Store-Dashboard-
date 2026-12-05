@@ -23,7 +23,7 @@ interface Props {
 }
 
 /** Clean tick step (1, 2, 2.5, 5 × 10^n) giving ~4 intervals. */
-function niceTicks(max: number): number[] {
+export function niceTicks(max: number): number[] {
   if (max <= 0) return [0];
   const rough = max / 4;
   const pow = 10 ** Math.floor(Math.log10(rough));

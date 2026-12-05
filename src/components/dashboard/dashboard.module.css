@@ -58,6 +58,28 @@
   font-size: 13px;
   text-underline-offset: 3px;
 }
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.chatButton {
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--series-1);
+  border-radius: 8px;
+  padding: 8px 16px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.chatButton:hover {
+  filter: brightness(1.1);
+}
+.chatButton:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
 .periodLine {
   display: flex;
   flex-direction: column;
